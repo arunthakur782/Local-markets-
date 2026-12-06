@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pi Local & P2P Marketplace</title>
+    <!-- Pi Network SDK -->
+    <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f4f1f8; color: #222; padding-bottom: 80px; }
+        
+        /* Header */
+        header {
+            background: linear-gradient(135deg, #4b1d70, #7c3aed);
+            color: white;
+            padding: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        header h1 { font-size: 1.2rem; display: flex; align-items: center; gap: 8px; }
+        .pi-badge { background: #f59e0b; color: #111; padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
+        .auth-btn {
+            background: #fff; color: #4b1d70; border: none; padding: 8px 14px;
+            border-radius: 20px; font-weight: bold; cursor: pointer; font-size: 0.85rem;
+        }
+
+        /* Categories */
+        .categories {
+            display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px;
+            background: #fff; border-bottom: 1px solid #e5e7eb;
+        }
+        .cat-btn {
+            background: #ede9fe; color: #5b21b6; border: none; padding: 6px 14px;
+            border-radius: 16px; font-size: 0.85rem; white-space: nowrap; cursor: pointer; font-weight: 600;
+        }
+        .cat-btn.active { background: #5b21b6; color: #fff; }
+
+        /* Search & Location Bar */
+        .search-bar { padding: 12px 16px; display: flex; gap: 8px; }
+        .search-bar input {
+            flex: 1; padding: 10px 14px; border: 1px solid #ccc; border-radius: 10px; font-size: 0.95rem;
+        }
+
+        /* Feed Grid */
+        .feed { padding: 0 16px; display: grid; gap: 14px; }
+        .card {
+            background: #fff; border-radius: 14px; padding: 14px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #eee;
+        }
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+        .card-cat { font-size: 0.75rem; background: #fef3c7; color: #b45309; padding: 3px 8px; border-radius: 6px; font-weight: bold; }
+        .card-price { font-size: 1.1rem; font-weight: bold; color: #4b1d70; }
+        .card h3 { font-size: 1.05rem; margin-bottom: 6px; color: #111; }
+        .card p { font-size: 0.9rem; color: #555; margin-bottom: 10px; line-height: 1.4; }
+        .card-footer {
+            display: flex; justify-content: space-between; align-items: center;
+            border-top: 1px solid #f0f0f0; padding-top: 10px; font-size: 0.8rem; color: #666;
+        }
+        .pay-btn {
+            background: #f59e0b; color: #111; border: none; padding: 8px 16px;
+            border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.9rem;
+        }
+        .pay-btn:active { transform: scale(0.97); }
+
+        /* Floating Post Button */
+        .fab {
+            position: fixed; bottom: 20px; right: 20px; background: #4b1d70; color: #fff;
+            border: none; padding: 14px 20px; border-radius: 30px; font-size: 1rem;
+            font-weight: bold; box-shadow: 0 4px 15px rgba(75, 29, 112, 0.4); cursor: pointer;
+        }
+
+        /* Modal */
+        .modal {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+            justify-content: center; align-items: center; padding: 16px; z-index: 200;
+        }
+        .modal-content {
+            background: #fff; width: 100%; max-width: 400px; border-radius: 16px; padding: 20px;
+        }
+        .modal-content h2 { margin-bottom: 14px; color: #4b1d70; font-size: 1.2rem; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 0.85rem; margin-bottom: 4px; font-weight: 600; }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 0.95rem;
+        }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+        .btn-cancel { background: #e5e7eb; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; }
+        .btn-submit { background: #4b1d70; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+
+        /* Toast Notification */
+        #toast {
+            position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+            background: #222; color: #fff; padding: 10px 18px; border-radius: 20px;
+            font-size: 0.85rem; display: none; z-index: 300; text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>📍 Pi Local Hub <span class="pi-badge">Testnet</span></h1>
+        <button class="auth-btn" id="loginBtn" onclick="authenticatePi()">Connect Pi</button>
+    </header>
+
+    <div class="categories" id="categoryBar">
+        <button class="cat-btn active" onclick="filterCategory('All', this)">सभी (All)</button>
+        <button class="cat-btn" onclick="filterCategory('Solar & Tech', this)">☀️ सोलर & टेक</button>
+        <button class="cat-btn" onclick="filterCategory('Local Services', this)">🛠️ लोकल सर्विस</button>
+        <button class="cat-btn" onclick="filterCategory('Herbal & Organic', this)">🌿 हर्बल & कृषि</button>
+        <button class="cat-btn" onclick="filterCategory('P2P Market', this)">🛒 खरीदें-बेचें</button>
+    </div>
+
+    <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="सर्विस, प्रोडक्ट या शहर खोजें (जैसे: Kangra, Solar)..." onkeyup="renderListings()">
+    </div>
+
+    <div class="feed" id="listingsFeed"></div>
+
+    <button class="fab" onclick="openModal()">+ विज्ञापन डालें (Post Ad)</button>
+
+    <!-- Post Listing Modal -->
+    <div class="modal" id="postModal">
+        <div class="modal-content">
+            <h2>नया विज्ञापन / सर्विस जोड़ें</h2>
+            <div class="form-group">
+                <label>शीर्षक (Title)</label>
+                <input type="text" id="adTitle" placeholder="जैसे: सोलर पैनल इंस्टॉलेशन & कंसल्टेशन">
+            </div>
+            <div class="form-group">
+                <label>कैटेगरी (Category)</label>
+                <select id="adCategory">
+                    <option value="Solar & Tech">Solar & Tech</option>
+                    <option value="Local Services">Local Services</option>
+                    <option value="Herbal & Organic">Herbal & Organic</option>
+                    <option value="P2P Market">P2P Market</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>कीमत (Test-Pi में)</label>
+                <input type="number" id="adPrice" step="0.1" placeholder="जैसे: 2.5">
+            </div>
+            <div class="form-group">
+                <label>स्थान (Location)</label>
+                <input type="text" id="adLocation" placeholder="जैसे: बैजनाथ, कांगड़ा (HP)">
+            </div>
+            <div class="form-group">
+                <label>विवरण (Description)</label>
+                <textarea id="adDesc" rows="2" placeholder="अपनी सर्विस या प्रोडक्ट की जानकारी लिखें..."></textarea>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeModal()">रद्द करें</button>
+                <button class="btn-submit" onclick="addListing()">पोस्ट करें</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        // Initialize Pi SDK (Sandbox Mode for Testnet Hackathon)
+        const Pi = window.Pi;
+        let currentUser = null;
+
+        if (Pi) {
+            Pi.init({ version: "2.0", sandbox: true });
+        }
+
+        // Default Live Feed Data (Opens instantly without login barrier)
+        const defaultListings = [
+            {
+                id: 1,
+                title: "Commercial & Home Solar Consultation",
+                category: "Solar & Tech",
+                price: 5.0,
+                location: "Baijnath, Kangra (HP)",
+                seller: "@1978अरुण",
+                desc: "सोलर प्लांट डिजाइन, स्ट्रिंग बैलेंसिंग और PM-KUSUM प्रोजेक्ट मार्गदर्शन।"
+            },
+            {
+                id: 2,
+                title: "Organic Herbal & Wellness Nutrition Pack",
+                category: "Herbal & Organic",
+                price: 3.5,
+                location: "Palampur, HP",
+                seller: "@GreenHimalaya",
+                desc: "शुद्ध हर्बल न्यूट्रिशन और हेल्थ सप्लीमेंट्स सीधे आपके घर पर उपलब्ध।"
+            },
+            {
+                id: 3,
+                title: "Electrician & Inverter Repair Service",
+                category: "Local Services",
+                price: 1.5,
+                location: "Dharamshala, HP",
+                seller: "@TechFix_HP",
+                desc: "AC/DC फॉल्ट चेकिंग, अर्थिंग टेस्टिंग और इन्वर्टर रिपेयरिंग।"
+            },
+            {
+                id: 4,
+                title: "Web App & Pi Integration Development",
+                category: "P2P Market",
+                price: 10.0,
+                location: "Remote / All India",
+                seller: "@arunthakur782",
+                desc: "Pi Network टेस्टनेट ऐप्स और बिज़नेस वेबसाइट बनवाएं।"
+            }
+        ];
+
+        let listings = JSON.parse(localStorage.getItem('pi_local_listings')) || defaultListings;
+        let activeCategory = 'All';
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, 3500);
+        }
+
+        // Pi Wallet Authentication
+        async function authenticatePi() {
+            if (!Pi) {
+                showToast("कृपया इसे Pi Browser में खोलें!");
+                return;
+            }
+            try {
+                const scopes = ['username', 'payments'];
+                const auth = await Pi.authenticate(scopes, onIncompletePaymentFound);
+                currentUser = auth.user;
+                document.getElementById('loginBtn').innerText = "@" + currentUser.username;
+                showToast("स्वागत है @" + currentUser.username);
+            } catch (err) {
+                console.error(err);
+                showToast("Pi Login विफल रहा। Pi Browser का उपयोग करें।");
+            }
+        }
+
+        function onIncompletePaymentFound(payment) {
+            console.log("Incomplete payment:", payment);
+        }
+
+        // Trigger Pi Testnet Payment
+        async function buyWithPi(title, amount, seller) {
+            if (!Pi) {
+                showToast("Test-Pi पेमेंट के लिए Pi Browser में खोलें!");
+                return;
+            }
+            try {
+                if (!currentUser) {
+                    await authenticatePi();
+                }
+                showToast(`${amount} π पेमेंट शुरू हो रही है...`);
+                
+                Pi.createPayment({
+                    amount: parseFloat(amount),
+                    memo: `Order: ${title} (${seller})`,
+                    metadata: { item: title, seller: seller }
+                }, {
+                    onReadyForServerApproval: function(paymentId) {
+                        console.log("Ready for approval:", paymentId);
+                        showToast("पेमेंट अप्रूवल के लिए तैयार: " + paymentId.slice(0,8));
+                    },
+                    onReadyForServerCompletion: function(paymentId, txid) {
+                        console.log("Completed:", paymentId, txid);
+                        showToast("✅ पेमेंट सफल! TxID: " + txid.slice(0,8));
+                    },
+                    onCancel: function(paymentId) {
+                        showToast("❌ पेमेंट रद्द की गई।");
+                    },
+                    onError: function(error, payment) {
+                        console.error(error);
+                        showToast("⚠️ पेमेंट एरर: " + error.message);
+                    }
+                });
+            } catch (e) {
+                showToast("पेमेंट शुरू नहीं हो सकी।");
+            }
+        }
+
+        // Render Feed
+        function renderListings() {
+            const feed = document.getElementById('listingsFeed');
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            feed.innerHTML = '';
+
+            const filtered = listings.filter(item => {
+                const matchCat = activeCategory === 'All' || item.category === activeCategory;
+                const matchSearch = item.title.toLowerCase().includes(query) || 
+                                    item.location.toLowerCase().includes(query) || 
+                                    item.desc.toLowerCase().includes(query);
+                return matchCat && matchSearch;
+            });
+
+            filtered.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `
+                    <div class="card-header">
+                        <span class="card-cat">${item.category}</span>
+                        <span class="card-price">${item.price} π</span>
+                    </div>
+                    <h3>${item.title}</h3>
+                    <p>${item.desc}</p>
+                    <div class="card-footer">
+                        <div>
+                            <div>📍 ${item.location}</div>
+                            <div>👤 ${item.seller}</div>
+                        </div>
+                        <button class="pay-btn" onclick="buyWithPi('${item.title}', ${item.price}, '${item.seller}')">
+                            Pay ${item.price} π
+                        </button>
+                    </div>
+                `;
+                feed.appendChild(card);
+            });
+        }
+
+        function filterCategory(cat, btn) {
+            activeCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderListings();
+        }
+
+        function openModal() { document.getElementById('postModal').style.display = 'flex'; }
+        function closeModal() { document.getElementById('postModal').style.display = 'none'; }
+
+        function addListing() {
+            const title = document.getElementById('adTitle').value.trim();
+            const category = document.getElementById('adCategory').value;
+            const price = parseFloat(document.getElementById('adPrice').value);
+            const location = document.getElementById('adLocation').value.trim() || "India";
+            const desc = document.getElementById('adDesc').value.trim();
+
+            if (!title || isNaN(price) || price <= 0) {
+                showToast("कृपया सही टाइटल और Pi कीमत दर्ज करें!");
+                return;
+            }
+
+            const newAd = {
+                id: Date.now(),
+                title,
+                category,
+                price,
+                location,
+                seller: currentUser ? "@" + currentUser.username : "@PioneerUser",
+                desc: desc || "Local service & product available via Pi."
+            };
+
+            listings.unshift(newAd);
+            localStorage.setItem('pi_local_listings', JSON.stringify(listings));
+            renderListings();
+            closeModal();
+            showToast("✅ आपका विज्ञापन लाइव हो गया है!");
+
+            // Reset inputs
+            document.getElementById('adTitle').value = '';
+            document.getElementById('adPrice').value = '';
+            document.getElementById('adDesc').value = '';
+        }
+
+        // Initial Load
+        renderListings();
+    </script>
+</body>
+</html>
